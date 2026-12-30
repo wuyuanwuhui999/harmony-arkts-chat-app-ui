@@ -91,6 +91,7 @@ export default struct ChatPage {
   @State docTabIndex: number = 0; // 选择文档对话框页签：0-我的文档、1-公共文档
   @State publicDocDirList: Array<DirectoryDocType> = []; // 公共文档按 directoryName 分组后的目录及文档列表
   @State uploadDirectoryId: string = ''; // 上传文档对话框选中的目录id
+  @State pickingDocument: boolean = false;
   @State newDirectoryName: string = ''; // 创建目录输入的名称
   private docDialogController: CustomDialogController | null = null;
   private createDirDialogController: CustomDialogController | null = null;
@@ -1921,6 +1922,9 @@ export default struct ChatPage {
         dialogHeight: '80%',
         builder: this.uploadDialogBuilder.bind(this)
       }),
+      onWillDisappear: () => {
+        this.uploadDialogController = null;
+      },
       alignment: DialogAlignment.Bottom,
     })
     this.uploadDialogController.open()
@@ -1942,12 +1946,15 @@ export default struct ChatPage {
    */
   confirmUpload = (): void => {
     const tenantId = this.currentTenant?.id;
-    if (!tenantId || !this.uploadDirectoryId) {
+    const dialog: CustomDialogController | null = this.uploadDialogController;
+    if (!tenantId || !this.uploadDirectoryId || !dialog || this.pickingDocument) {
       return;
     }
     // 拉起系统文件选择器（只允许选择 txt、pdf、word）
-    pickDocumentFile(getContext(this).cacheDir).then((file: UploadFileType | null) => {
-      if (!file) {
+    const selection: Promise<UploadFileType | null> = pickDocumentFile(getContext(this).cacheDir);
+    this.pickingDocument = true;
+    selection.then((file: UploadFileType | null) => {
+      if (!file || dialog !== this.uploadDialogController || tenantId !== this.currentTenant?.id) {
         return;
       }
       // 暂存选中的文件，关闭选择目录对话框，弹出文档设置对话框
@@ -1963,6 +1970,8 @@ export default struct ChatPage {
         alignment: DialogAlignment.Center,
       })
       this.docSettingDialogController.open()
+    }).finally(() => {
+      this.pickingDocument = false;
     })
   }
 
@@ -2586,7 +2595,7 @@ export default struct ChatPage {
             .fontColor(Color.White)
             .backgroundColor(this.uploadDirectoryId ? colors.primary : colors.gray)
             .borderRadius(size.btnHeight / 2)
-            .enabled(!!this.uploadDirectoryId)
+            .enabled(!!this.uploadDirectoryId && !this.pickingDocument)
             .onClick(() => {
               // 选择了目录才能确定上传
               if (this.uploadDirectoryId) {
