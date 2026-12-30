@@ -21,7 +21,7 @@ export const pickDocumentFile = (cacheDir: string): Promise<UploadFileType | nul
     maxSelectNumber: 1,
     fileSuffixFilters: SUPPORT_FILE_SUFFIX
   };
-  return documentPicker.select(options).then((uris: Array<string>) => {
+  return documentPicker.select(options).then(async (uris: Array<string>): Promise<UploadFileType | null> => {
     if (!uris || uris.length === 0) {
       // 用户没有选择文件
       return null;
@@ -30,9 +30,12 @@ export const pickDocumentFile = (cacheDir: string): Promise<UploadFileType | nul
     const fileName = uri.substring(uri.lastIndexOf('/') + 1);
     const filePath = `${cacheDir}/${fileName}`;
     // 选择器返回的是 uri，上传接口需要沙箱中的真实文件路径，所以先拷贝到沙箱
-    const srcFile = fs.openSync(uri, fs.OpenMode.READ_ONLY);
-    fs.copyFileSync(srcFile.fd, filePath);
-    fs.closeSync(srcFile);
+    const srcFile: fs.File = await fs.open(uri, fs.OpenMode.READ_ONLY);
+    try {
+      await fs.copyFile(srcFile.fd, filePath);
+    } finally {
+      await fs.close(srcFile);
+    }
     const file: UploadFileType = {
       filePath: filePath,
       fileName: fileName,
